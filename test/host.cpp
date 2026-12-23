@@ -1,0 +1,213 @@
+// Minimal LV2 host: loads the built bundle, checks behaviour, times it, renders WAVs.
+#include <dlfcn.h>
+#include <lv2/atom/atom.h>
+#include <lv2/atom/util.h>
+#include <lv2/core/lv2.h>
+#include <lv2/midi/midi.h>
+#include <lv2/urid/urid.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+static std::map<std::string, LV2_URID> urids;
+static LV2_URID mapUri(LV2_URID_Map_Handle, const char* u) { return urids.try_emplace(u, urids.size() + 1).first->second; }
+static LV2_URID_Map urid{nullptr, mapUri};
+static LV2_Feature feature{LV2_URID__map, &urid};
+static const LV2_Feature* features[] = {&feature, nullptr};
+static const LV2_Descriptor* d;
+static std::string bundle;
+struct Ev { long at; int a, b, c; };
+enum { GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY };
+
+struct Host {
+    LV2_Handle h;
+    double rate;
+    float c[7] = {0, 0, 100, 100, 10, 0, 1};
+    std::vector<float> l, r;
+    std::vector<double> us;
+    alignas(8) uint8_t buf[65536];
+    explicit Host(double hz = 48000) : rate(hz) {
+        h = d->instantiate(d, rate, bundle.c_str(), features);
+        if (!h) { std::puts("instantiate failed"); std::exit(2); }
+        for (int i = 0; i < 7; i++) d->connect_port(h, 3 + i, &c[i]);
+        d->connect_port(h, 0, buf);
+        d->activate(h);
+    }
+    ~Host() { d->cleanup(h); }
+    void play(std::vector<Ev> ev, double seconds, int block = 128) {
+        std::stable_sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.at < b.at; });
+        long total = long(seconds * rate);
+        l.assign(total, 9.f); r.assign(total, 9.f); us.clear();
+        size_t k = 0;
+        for (long t = 0; t < total;) {
+            int n = int(std::min<long>(block, total - t));
+            auto* s = reinterpret_cast<LV2_Atom_Sequence*>(buf);
+            s->atom.type = mapUri(nullptr, LV2_ATOM__Sequence);
+            s->body = {0, 0};
+            s->atom.size = sizeof(s->body);
+            for (; k < ev.size() && ev[k].at < t + n; k++) {
+                struct { LV2_Atom_Event e; uint8_t m[8]; } x{};
+                x.e.time.frames = ev[k].at - t;
+                x.e.body = {3, mapUri(nullptr, LV2_MIDI__MidiEvent)};
+                auto* m = reinterpret_cast<uint8_t*>(&x) + sizeof(LV2_Atom_Event);
+                m[0] = ev[k].a; m[1] = ev[k].b; m[2] = ev[k].c;
+                lv2_atom_sequence_append_event(s, sizeof(buf), &x.e);
+            }
+            d->connect_port(h, 1, &l[t]); d->connect_port(h, 2, &r[t]);
+            auto a = std::chrono::steady_clock::now();
+            d->run(h, n);
+            us.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - a).count());
+            t += n;
+        }
+    }
+    double rms(double from, double to) const {
+        double s = 0; long a = long(from * rate), b = long(to * rate);
+        for (long i = a; i < b; i++) s += l[i] * l[i] + r[i] * r[i];
+        return std::sqrt(s / (2 * (b - a)));
+    }
+    void wav(const std::string& path) const {
+        std::FILE* f = std::fopen(path.c_str(), "wb");
+        uint32_t n = l.size() * 4, hz = uint32_t(rate), x;
+        uint16_t w;
+        auto u32 = [&](uint32_t v) { x = v; std::fwrite(&x, 4, 1, f); };
+        auto u16 = [&](uint16_t v) { w = v; std::fwrite(&w, 2, 1, f); };
+        std::fwrite("RIFF", 4, 1, f); u32(36 + n); std::fwrite("WAVEfmt ", 8, 1, f);
+        u32(16); u16(1); u16(2); u32(hz); u32(hz * 4); u16(4); u16(16); std::fwrite("data", 4, 1, f); u32(n);
+        for (size_t i = 0; i < l.size(); i++) { u16(int16_t(std::lround(l[i] * 32767))); u16(int16_t(std::lround(r[i] * 32767))); }
+        std::fclose(f);
+    }
+};
+static int failures = 0;
+static void check(bool ok, const char* name, double a = 0, double b = 0) {
+    std::printf("%s  %-46s %.6g  %.6g\n", ok ? "ok  " : "FAIL", name, a, b);
+    failures += !ok;
+}
+static double db(double a, double b) { return 20 * std::log10(a / b); }
+// Strongest component near f, in cents from f.
+static double cents(const Host& h, double f) {
+    double best = -1, at = 0;
+    long a = long(.1 * h.rate), n = long(.9 * h.rate);
+    for (double c = -60; c <= 60; c += 2) {
+        double w = 2 * M_PI * f * std::pow(2, c / 1200) / h.rate, re = 0, im = 0, cr = 1, ci = 0, kr = std::cos(w), ki = std::sin(w);
+        for (long i = 0; i < n; i++) {
+            double x = (h.l[a + i] + h.r[a + i]) * (.5 - .5 * std::cos(2 * M_PI * i / n));
+            re += x * cr; im += x * ci;
+            double t = cr * kr - ci * ki; ci = cr * ki + ci * kr; cr = t;
+        }
+        double p = re * re + im * im;
+        if (p > best) { best = p; at = c; }
+    }
+    return at;
+}
+static int tests() {
+    {
+        Host h; h.play({}, .5);
+        check(h.rms(0, .5) == 0, "silent without notes");
+        h.play({{1000, 0x90, 60, 100}}, 1);
+        double before = 0, peak = 0;
+        for (long i = 0; i < 1000; i++) before = std::max<double>(before, std::fabs(h.l[i]));
+        long first = 0; while (first < 48000 && std::fabs(h.l[first]) < 1e-5) first++;
+        for (float x : h.l) peak = std::max<double>(peak, std::fabs(x));
+        check(before == 0 && first >= 1000 && first < 1300, "note starts at its frame offset", first, before);
+        check(peak > .01 && peak < 1, "note level sane", peak);
+    }
+    for (int q = 0; q < 3; q++) {
+        double last = 0; bool up = true;
+        for (int v : {10, 30, 50, 70, 90, 110, 127}) {
+            Host h; h.c[QUALITY] = q; h.play({{0, 0x90, 60, v}}, .6);
+            double x = h.rms(0, .6); up &= x > last; last = x;
+        }
+        check(up, "louder with velocity, quality", q, last);
+    }
+    for (int key : {33, 45, 57, 69, 81, 93}) {
+        Host h; h.c[ROOM] = 0; h.play({{0, 0x90, key, 90}}, 1.1);
+        double c = cents(h, 440 * std::pow(2, (key - 69) / 12.));
+        check(std::fabs(c) <= (key == 69 ? 3 : 15), "in tune (key, cents)", key, c);
+    }
+    {
+        Host a, b, c;
+        for (Host* h : {&a, &b, &c}) h->c[ROOM] = 0, h->c[PEDAL] = 0;
+        a.play({{0, 0x90, 60, 100}}, 2);
+        b.play({{0, 0x90, 60, 100}, {24000, 0x80, 60, 0}}, 2);
+        c.play({{0, 0xb0, 64, 127}, {0, 0x90, 60, 100}, {24000, 0x90, 60, 0}}, 2);
+        check(db(a.rms(1, 2), b.rms(1, 2)) > 30, "damper stops the note (dB below held)", db(a.rms(1, 2), b.rms(1, 2)));
+        check(std::fabs(db(a.rms(1, 2), c.rms(1, 2))) < 1, "sustain pedal keeps it ringing (dB)", db(a.rms(1, 2), c.rms(1, 2)));
+        Host e; e.play({{0, 0x90, 60, 110}, {24000, 0xb0, 120, 0}}, 1);
+        check(e.rms(.5, 1) == 0, "CC120 silences immediately", e.rms(.5, 1));
+        Host s; s.play({{0, 0x90, 60, 110}, {24000, 0xb0, 123, 0}}, 40, 1024);
+        check(s.rms(39, 40) == 0, "goes fully to sleep after release", s.rms(39, 40));
+    }
+    {
+        std::vector<Ev> ev;
+        for (int i = 0; i < 40; i++) ev.push_back({i * 1777L, 0x90, 30 + (i * 7) % 60, 40 + (i * 13) % 80});
+        Host a, b; a.play(ev, 2, 128); b.play(ev, 2, 1024);
+        double e = 0, p = 0;
+        for (size_t i = 0; i < a.l.size(); i++) { e += std::pow(a.l[i] - b.l[i], 2); p += std::pow(a.l[i], 2); }
+        check(std::sqrt(e / p) < 1e-3, "same sound at block 128 and 1024", std::sqrt(e / p));
+    }
+    for (double hz : {44100., 96000.}) {
+        Host h(hz); h.c[ROOM] = 0; h.play({{0, 0x90, 69, 90}}, 1.1);
+        check(std::fabs(cents(h, 440)) <= 3, "in tune at rate", hz, cents(h, 440));
+    }
+    {
+        // Every key, junk MIDI, and controls jumping about, including out-of-range values.
+        Host h; std::srand(1); bool ok = true; float peak = 0;
+        for (int s = 0; s < 30; s++) {
+            std::vector<Ev> ev;
+            for (int i = 0; i < 60; i++) ev.push_back({std::rand() % 12000, 0x80 + std::rand() % 128, std::rand() % 256, std::rand() % 256});
+            for (int i = 0; i < 40; i++) ev.push_back({std::rand() % 12000, 0x90, 21 + std::rand() % 88, 127});
+            for (float& c : h.c) c = std::rand() % 9 ? float(std::rand() % 300 - 100) / 10 : NAN;
+            h.play(ev, .25, 1 + std::rand() % 300);
+            for (size_t i = 0; i < h.l.size(); i++) for (float x : {h.l[i], h.r[i]}) { ok &= std::isfinite(x); peak = std::max(peak, std::fabs(x)); }
+        }
+        check(ok && peak < 1, "stress: finite and limited", peak);
+    }
+    std::printf("%d failures\n", failures);
+    return failures != 0;
+}
+static void timing(int block) {
+    std::printf("budget %.0f us per %d frames\n%-9s %-34s %8s %8s %8s\n", block / .048, block, "quality", "scene", "avg %", "p99 %", "max %");
+    for (int q = 2; q >= 0; q--) for (int scene = 0; scene < 3; scene++) {
+        std::vector<Ev> ev;
+        const char* name[] = {"8-note chords, 1/s, no pedal", "pedal down, 12 notes/s for 5 s", "32-note ff cluster, pedal down"};
+        if (scene == 0) for (int b = 0; b < 5; b++) for (int k : {36, 43, 48, 52, 60, 64, 67, 72}) { ev.push_back({b * 48000L, 0x90, k, 90}); ev.push_back({b * 48000L + 40000, 0x80, k, 0}); }
+        if (scene == 1) { ev.push_back({0, 0xb0, 64, 127}); for (int i = 0; i < 60; i++) { ev.push_back({i * 4000L, 0x90, 28 + (i * 5) % 61, 80}); ev.push_back({i * 4000L + 3000, 0x80, 28 + (i * 5) % 61, 0}); } }
+        if (scene == 2) { ev.push_back({0, 0xb0, 64, 127}); for (int i = 0; i < 32; i++) ev.push_back({100, 0x90, 24 + i * 2, 120}); }
+        Host h; h.c[QUALITY] = q; h.play(ev, 5, block);
+        auto u = h.us; std::sort(u.begin(), u.end());
+        double s = 0; for (double x : u) s += x;
+        double k = 100 / (block / .048);
+        std::printf("%-9s %-34s %8.1f %8.1f %8.1f\n", (const char*[]){"Eco", "Balanced", "Full"}[q], name[scene], k * s / u.size(), k * u[size_t(u.size() * .99)], k * u.back());
+    }
+}
+// C major arpeggio with pedal, then chords at three dynamics, then a repeated low octave.
+static void demo(const std::string& out) {
+    std::vector<Ev> ev; long t = 4800;
+    auto play = [&](int k, int v, long len) { ev.push_back({t, 0x90, k, v}); ev.push_back({t + len, 0x80, k, 0}); };
+    ev.push_back({t, 0xb0, 64, 127});
+    for (int k : {36, 48, 55, 60, 64, 67, 72, 76, 79, 84}) { play(k, 62 + k / 4, 12000); t += 10000; }
+    t += 70000; ev.push_back({t, 0xb0, 64, 0}); t += 12000;
+    for (int v : {35, 75, 118}) { for (int k : {41, 53, 57, 60, 65}) play(k, v, 40000); t += 60000; }
+    for (int i = 0; i < 4; i++) { play(33, 100, 14000); play(45, 100, 14000); t += 18000; }
+    const char* q[] = {"eco", "balanced", "full"};
+    for (int i = 0; i < 3; i++) { Host h; h.c[QUALITY] = i; h.play(ev, t / 48000. + 3);
+        float peak = 0; for (float x : h.l) peak = std::max(peak, std::fabs(x));
+        std::printf("%s peak %.1f dBFS, rms %.1f dBFS\n", q[i], db(peak, 1), db(h.rms(0, t / 48000.), 1)); h.wav(out + "/open-grand-" + q[i] + ".wav"); }
+}
+int main(int argc, char** argv) {
+    if (argc < 3) return 1;
+    bundle = argv[1];
+    void* so = dlopen((bundle + "/open_grand.so").c_str(), RTLD_NOW);
+    if (!so) { std::puts(dlerror()); return 1; }
+    d = reinterpret_cast<LV2_Descriptor_Function>(dlsym(so, "lv2_descriptor"))(0);
+    std::string mode = argv[2];
+    if (mode == "test") return tests();
+    if (mode == "time") timing(argc > 3 ? std::atoi(argv[3]) : 128);
+    if (mode == "demo") demo(argc > 3 ? argv[3] : ".");
+}

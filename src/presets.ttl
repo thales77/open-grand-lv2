@@ -1,0 +1,22 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix midi: <http://lv2plug.in/ns/ext/midi#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+
+<urn:open-grand-lv2:preset:concert-grand> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Concert Grand" ;
+    lv2:port [ lv2:symbol "tone" ; pset:value 0.0 ] , [ lv2:symbol "room" ; pset:value 100.0 ] , [ lv2:symbol "width" ; pset:value 100.0 ] , [ lv2:symbol "pedal" ; pset:value 10.0 ] , [ lv2:symbol "gain" ; pset:value 0.0 ] .
+<urn:open-grand-lv2:preset:close-studio> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Close Studio" ;
+    lv2:port [ lv2:symbol "tone" ; pset:value 0.0 ] , [ lv2:symbol "room" ; pset:value 0.0 ] , [ lv2:symbol "width" ; pset:value 82.0 ] , [ lv2:symbol "pedal" ; pset:value 0.0 ] , [ lv2:symbol "gain" ; pset:value 0.0 ] .
+<urn:open-grand-lv2:preset:felt-wood> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Felt & Wood" ;
+    lv2:port [ lv2:symbol "tone" ; pset:value -0.78 ] , [ lv2:symbol "room" ; pset:value 19.0 ] , [ lv2:symbol "width" ; pset:value 68.0 ] , [ lv2:symbol "pedal" ; pset:value 16.0 ] , [ lv2:symbol "gain" ; pset:value 0.0 ] .
+<urn:open-grand-lv2:preset:recital-hall> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Recital Hall" ;
+    lv2:port [ lv2:symbol "tone" ; pset:value -0.25 ] , [ lv2:symbol "room" ; pset:value 73.0 ] , [ lv2:symbol "width" ; pset:value 112.0 ] , [ lv2:symbol "pedal" ; pset:value 9.0 ] , [ lv2:symbol "gain" ; pset:value -1.0 ] .
+<urn:open-grand-lv2:preset:bright-pop> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Bright Pop" ;
+    lv2:port [ lv2:symbol "tone" ; pset:value 0.68 ] , [ lv2:symbol "room" ; pset:value 12.0 ] , [ lv2:symbol "width" ; pset:value 88.0 ] , [ lv2:symbol "pedal" ; pset:value 4.0 ] , [ lv2:symbol "gain" ; pset:value -2.0 ] .
+<urn:open-grand-lv2:preset:wide-nocturne> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Wide Nocturne" ;
+    lv2:port [ lv2:symbol "tone" ; pset:value -0.48 ] , [ lv2:symbol "room" ; pset:value 100.0 ] , [ lv2:symbol "width" ; pset:value 138.0 ] , [ lv2:symbol "pedal" ; pset:value 26.0 ] , [ lv2:symbol "gain" ; pset:value -3.0 ] .

@@ -1,0 +1,53 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix midi: <http://lv2plug.in/ns/ext/midi#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+
+<urn:open-grand-lv2:piano>
+    a lv2:InstrumentPlugin, lv2:Plugin ;
+    doap:name "Open Grand" ;
+    doap:license <http://opensource.org/licenses/MIT> ;
+    doap:maintainer [ foaf:name "Open Grand contributors" ; foaf:homepage <https://github.com/o-zhu/open_grand> ] ;
+    rdfs:comment "Physically modelled concert grand. LV2 port of the Lune Physical engine from Open Grand." ;
+    lv2:minorVersion 1 ; lv2:microVersion 0 ;
+    lv2:requiredFeature urid:map ;
+    lv2:optionalFeature lv2:hardRTCapable ;
+    lv2:port [
+        a lv2:InputPort, atom:AtomPort ; atom:bufferType atom:Sequence ; atom:supports midi:MidiEvent ;
+        lv2:designation lv2:control ; lv2:index 0 ; lv2:symbol "midi_in" ; lv2:name "MIDI In"
+    ] , [
+        a lv2:OutputPort, lv2:AudioPort ; lv2:index 1 ; lv2:symbol "out_l" ; lv2:name "Out Left"
+    ] , [
+        a lv2:OutputPort, lv2:AudioPort ; lv2:index 2 ; lv2:symbol "out_r" ; lv2:name "Out Right"
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 3 ; lv2:symbol "gain" ; lv2:name "Output" ;
+        lv2:default 0.0 ; lv2:minimum -36.0 ; lv2:maximum 12.0 ; units:unit units:db
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 4 ; lv2:symbol "tone" ; lv2:name "Voicing" ;
+        lv2:default 0.0 ; lv2:minimum -1.0 ; lv2:maximum 1.0
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 5 ; lv2:symbol "room" ; lv2:name "Concert Room" ;
+        lv2:default 100.0 ; lv2:minimum 0.0 ; lv2:maximum 100.0 ; units:unit units:pc
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 6 ; lv2:symbol "width" ; lv2:name "Stereo Width" ;
+        lv2:default 100.0 ; lv2:minimum 0.0 ; lv2:maximum 150.0 ; units:unit units:pc
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 7 ; lv2:symbol "pedal" ; lv2:name "Sustain Depth" ;
+        lv2:default 10.0 ; lv2:minimum 0.0 ; lv2:maximum 100.0 ; units:unit units:pc
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 8 ; lv2:symbol "touch" ; lv2:name "Touch" ;
+        lv2:default 0.0 ; lv2:minimum 0.0 ; lv2:maximum 3.0 ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:scalePoint [ rdfs:label "Balanced" ; rdf:value 0.0 ] , [ rdfs:label "Gentle" ; rdf:value 1.0 ] , [ rdfs:label "Linear" ; rdf:value 2.0 ] , [ rdfs:label "Original" ; rdf:value 3.0 ]
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ; lv2:index 9 ; lv2:symbol "quality" ; lv2:name "Quality" ;
+        lv2:default 1.0 ; lv2:minimum 0.0 ; lv2:maximum 2.0 ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:scalePoint [ rdfs:label "Eco" ; rdf:value 0.0 ] , [ rdfs:label "Balanced" ; rdf:value 1.0 ] , [ rdfs:label "Full" ; rdf:value 2.0 ]
+    ] .
