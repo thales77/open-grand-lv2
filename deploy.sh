@@ -5,7 +5,7 @@
 set -euo pipefail
 HOST="${1:-root@zynthian.local}"
 cd "$(dirname "$0")"
-rsync -a --delete --exclude build --exclude .git ./ "$HOST":/root/open-grand-lv2/
+rsync -a --delete --exclude build --exclude demo --exclude .git ./ "$HOST":/root/open-grand-lv2/
 ssh "$HOST" 'set -e
 cd /root/open-grand-lv2
 nice cmake -S . -B build >/dev/null

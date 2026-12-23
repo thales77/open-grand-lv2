@@ -23,19 +23,19 @@ static const LV2_Feature* features[] = {&feature, nullptr};
 static const LV2_Descriptor* d;
 static std::string bundle;
 struct Ev { long at; int a, b, c; };
-enum { GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY };
+enum { GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, CONTROLS };
 
 struct Host {
     LV2_Handle h;
     double rate;
-    float c[7] = {0, 0, 100, 100, 10, 0, 1};
+    float c[CONTROLS] = {0, 0, 100, 100, 10, 0, 1, 440, 100};
     std::vector<float> l, r;
     std::vector<double> us;
     alignas(8) uint8_t buf[65536];
     explicit Host(double hz = 48000) : rate(hz) {
         h = d->instantiate(d, rate, bundle.c_str(), features);
         if (!h) { std::puts("instantiate failed"); std::exit(2); }
-        for (int i = 0; i < 7; i++) d->connect_port(h, 3 + i, &c[i]);
+        for (int i = 0; i < CONTROLS; i++) d->connect_port(h, 3 + i, &c[i]);
         d->connect_port(h, 0, buf);
         d->activate(h);
     }
@@ -151,6 +151,60 @@ static int tests() {
         for (size_t i = 0; i < a.l.size(); i++) { e += std::pow(a.l[i] - b.l[i], 2); p += std::pow(a.l[i], 2); }
         check(std::sqrt(e / p) < 1e-3, "same sound at block 128 and 1024", std::sqrt(e / p));
     }
+    {
+        auto dry = [](std::vector<Ev> ev, double from, double to, float resonance = 100, float tuning = 440) {
+            Host h; h.c[ROOM] = 0; h.c[PEDAL] = 0; h.c[RESONANCE] = resonance; h.c[TUNING] = tuning;
+            h.play(ev, to);
+            return h.rms(from, to);
+        };
+        const Ev on{0, 0x90, 48, 90}, off{24000, 0x80, 48, 0};
+        double held = dry({on}, 1.5, 2);
+        double caught = db(dry({on, off, {24000 + 2880, 0xb0, 64, 127}}, 1.5, 2), held);
+        check(caught > -18 && caught < -5, "pedal catches a note 60 ms after release (dB)", caught);
+        double last = -200, biggest = 0; bool up = true;
+        for (int cc = 0; cc <= 127; cc += 4) {
+            double x = std::max(-60., db(dry({{0, 0xb0, 64, cc}, on, off}, .8, 1), dry({on}, .8, 1)));
+            up &= x >= last - .1;
+            if (last > -200) biggest = std::max(biggest, x - last);
+            last = x;
+        }
+        check(up && biggest < 12 && last > -.5, "half pedal is gradual (biggest step, full)", biggest, last);
+        std::vector<Ev> soft{{0, 0xb0, 64, 127}, {0, 0x90, 60, 100}, {28800, 0x90, 60, 40}};
+        double ring = db(dry(soft, .7, 1.2), dry({soft[0], soft[1]}, .7, 1.2));
+        check(ring > -6 && ring < 1, "soft repeat keeps the loud note ringing (dB)", ring);
+        // A softly held C3 should answer a short, loud C4. Compare with the note alone.
+        double r[3]; int n = 0;
+        for (float amount : {0.f, 100.f, 200.f}) {
+            Host a, b;
+            for (Host* h : {&a, &b}) h->c[ROOM] = 0, h->c[PEDAL] = 0, h->c[RESONANCE] = amount;
+            a.play({{0, 0x90, 48, 1}, {9600, 0x90, 60, 110}, {19200, 0x80, 60, 0}}, 1.7);
+            b.play({{0, 0x90, 48, 1}}, 1.7);
+            double strike = a.rms(.2, .4);
+            for (size_t i = 0; i < a.l.size(); i++) a.l[i] -= b.l[i], a.r[i] -= b.r[i];
+            r[n++] = std::max(-120., db(a.rms(1.2, 1.7), strike));
+        }
+        check(r[0] < -100 && r[1] > -52 && r[1] < -40 && r[2] > r[1] + 4, "held strings answer other notes (dB)", r[1], r[2]);
+        for (float hz : {415.f, 466.f}) {
+            Host h; h.c[ROOM] = 0; h.c[TUNING] = hz; h.play({{0, 0x90, 69, 90}}, 1.1);
+            check(std::fabs(cents(h, hz)) <= 3, "follows the tuning control (Hz, cents)", hz, cents(h, hz));
+        }
+    }
+    {
+        // Tone should not jump where one hammer layer hands over to the next. The layers
+        // are separate fits, so some difference remains. Version 0.1 averages 250 to 280 here.
+        double total = 0;
+        for (int key : {40, 60, 72}) for (int v : {31, 56, 79, 103}) {
+            double c[2];
+            for (int i = 0; i < 2; i++) {
+                Host h; h.c[ROOM] = 0; h.c[TOUCH] = 2; h.play({{0, 0x90, key, v + i}}, .3);
+                double slope = 0, power = 0;  // rms of the derivative over rms: a brightness measure
+                for (size_t n = 1; n < h.l.size(); n++) { slope += std::pow(h.l[n] - h.l[n - 1], 2); power += h.l[n] * h.l[n]; }
+                c[i] = std::sqrt(slope / power);
+            }
+            total += std::fabs(1200 * std::log2(c[1] / c[0])) / 12;
+        }
+        check(total < 190, "small brightness steps between layers (cents)", total);
+    }
     for (double hz : {44100., 96000.}) {
         Host h(hz); h.c[ROOM] = 0; h.play({{0, 0x90, 69, 90}}, 1.1);
         check(std::fabs(cents(h, 440)) <= 3, "in tune at rate", hz, cents(h, 440));
@@ -200,6 +254,29 @@ static void demo(const std::string& out) {
         float peak = 0; for (float x : h.l) peak = std::max(peak, std::fabs(x));
         std::printf("%s peak %.1f dBFS, rms %.1f dBFS\n", q[i], db(peak, 1), db(h.rms(0, t / 48000.), 1)); h.wav(out + "/open-grand-" + q[i] + ".wav"); }
 }
+// render <events.txt> <out.f32 or out.wav> <seconds> [control=value ...]
+// Each event line is: milliseconds status data1 data2
+static int renderFile(int argc, char** argv) {
+    if (argc < 6) return 1;
+    static const char* names[] = {"gain", "tone", "room", "width", "pedal", "touch", "quality", "tuning", "resonance"};
+    std::vector<Ev> ev;
+    std::FILE* f = std::fopen(argv[3], "r");
+    if (!f) return 1;
+    double ms; int a, b, c;
+    while (std::fscanf(f, "%lf %d %d %d", &ms, &a, &b, &c) == 4) ev.push_back({std::lround(ms * 48), a, b, c});
+    std::fclose(f);
+    Host h;
+    for (int i = 6; i < argc; i++) for (int j = 0; j < CONTROLS; j++) {
+        size_t n = std::strlen(names[j]);
+        if (!std::strncmp(argv[i], names[j], n) && argv[i][n] == '=') h.c[j] = float(std::atof(argv[i] + n + 1));
+    }
+    h.play(ev, std::atof(argv[5]));
+    std::string out = argv[4];
+    if (out.ends_with(".wav")) { h.wav(out); return 0; }
+    f = std::fopen(out.c_str(), "wb");
+    for (size_t i = 0; i < h.l.size(); i++) { std::fwrite(&h.l[i], 4, 1, f); std::fwrite(&h.r[i], 4, 1, f); }
+    return std::fclose(f);
+}
 int main(int argc, char** argv) {
     if (argc < 3) return 1;
     bundle = argv[1];
@@ -208,6 +285,7 @@ int main(int argc, char** argv) {
     d = reinterpret_cast<LV2_Descriptor_Function>(dlsym(so, "lv2_descriptor"))(0);
     std::string mode = argv[2];
     if (mode == "test") return tests();
+    if (mode == "render") return renderFile(argc, argv);
     if (mode == "time") timing(argc > 3 ? std::atoi(argv[3]) : 128);
     if (mode == "demo") demo(argc > 3 ? argv[3] : ".");
 }

@@ -32,10 +32,10 @@ struct FlushDenormals {
 #endif
 };
 
-enum Port { MIDI, LEFT, RIGHT, GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, PORTS };
-constexpr float lowest[PORTS] = {0, 0, 0, -36, -1, 0, 0, 0, 0, 0};
-constexpr float highest[PORTS] = {0, 0, 0, 12, 1, 100, 150, 100, 3, 2};
-constexpr float initial[PORTS] = {0, 0, 0, 0, 0, 100, 100, 10, 0, 1};
+enum Port { MIDI, LEFT, RIGHT, GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, PORTS };
+constexpr float lowest[PORTS] = {0, 0, 0, -36, -1, 0, 0, 0, 0, 0, 415, 0};
+constexpr float highest[PORTS] = {0, 0, 0, 12, 1, 100, 150, 100, 3, 2, 466, 200};
+constexpr float initial[PORTS] = {0, 0, 0, 0, 0, 100, 100, 10, 0, 1, 440, 100};
 
 class Piano {
 public:
@@ -58,6 +58,7 @@ public:
         for (auto& course : model.curve) course.freq *= retune;
         for (auto& mode : model.modes) mode.f *= retune;
         rate = std::clamp(int(sampleRate + .5), 8000, 192000);
+        p->live = true;  // the extensions in tools/gen.py
         p->init(rate);
         slew = 1 - std::exp(-1.f / (.008f * rate));
         reset();
@@ -80,6 +81,8 @@ public:
         targetMix = value(ROOM) * .01f;
         p->colour = 22 * value(TONE);
         p->setCpuMode(int(value(QUALITY) + .5f));
+        p->setTuning(value(TUNING) / 440.f);
+        targetResonance = value(RESONANCE) * .01f * fullResonance;
         updatePedal();
         uint32_t pos = 0;
         if (midi) LV2_ATOM_SEQUENCE_FOREACH(midi, e) {
@@ -100,6 +103,9 @@ public:
 
 private:
     std::unique_ptr<Lune> p = std::make_unique<Lune>();
+    // Exchange with the undamped strings at 100 %, relative to upstream.
+    static constexpr float fullResonance = 18;
+    float targetResonance = fullResonance;
     unsigned owners[128] = {};
     int rate = 48000, silent = 0;
     bool sleeping = true;
@@ -143,11 +149,14 @@ private:
                 std::fill(left + pos, left + end, 0.f);
                 std::fill(right + pos, right + end, 0.f);
                 gain = targetGain; width = targetWidth; mix = targetMix;
+                p->setResonance(targetResonance);
                 return;
             }
             int n = int(std::min<uint32_t>(128, end - pos));
             mix += (targetMix - mix) * (1 - std::exp(-float(n) / (.025f * rate)));
             if (std::abs(targetMix - mix) < .00001f) mix = targetMix;
+            float step = targetResonance - p->resonance;
+            p->setResonance(std::abs(step) < .001f ? targetResonance : p->resonance + .1f * step);
             // A dry piano skips the room entirely. space(0) also clears its old tail.
             if (mix == 0 && p->concert) p->space(0);
             else if (mix > 0) p->concert = 1;

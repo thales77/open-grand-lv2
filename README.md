@@ -10,7 +10,10 @@ It is an independent port, not an official Open Grand release.
 
 - Runs in real time on a Raspberry Pi 5, with NEON code for the string and room models
 - Three quality levels, to trade CPU for detail
-- Half-pedalling, sostenuto and una corda
+- Gradual half-pedalling, late pedal that catches a fading note, sostenuto and una corda
+- Tone that follows velocity, with only small steps between the fitted hammer layers
+- Repeated notes that build on the string's earlier vibration
+- Sympathetic resonance with overtones, and an amount control
 - Six presets, from a dry close piano to a wide hall
 - No GUI and no JUCE, so it suits headless hosts. The controls appear as normal LV2 parameters
 
@@ -55,6 +58,8 @@ The build is optimised for the machine it runs on. To make a bundle for other co
 | Sustain Depth | 0 to 100 % | How far the dampers are lifted when the pedal is up |
 | Touch | Balanced, Gentle, Linear, Original | Velocity response |
 | Quality | Eco, Balanced, Full | Number of string modes, voices and room detail |
+| A4 Tuning | 415 to 466 Hz | Concert pitch. Applies to notes played after the change |
+| String Resonance | 0 to 200 % | How strongly undamped strings answer other notes. Not available in Eco |
 
 **Presets:** Concert Grand, Close Studio, Felt & Wood, Recital Hall, Bright Pop, Wide Nocturne. If you already use a reverb, start with Close Studio, which has no hall.
 
@@ -62,24 +67,28 @@ The build is optimised for the machine it runs on. To make a bundle for other co
 
 ## CPU use
 
-Share of the time available per 128-frame block on one Raspberry Pi 5 core at 48 kHz, with the hall on. The CPU was in Zynthian's default `powersave` governor.
+Share of the time available per 128-frame block on one Raspberry Pi 5 core at 48 kHz, with the hall on and Zynthian's default `powersave` governor. Averages are from one run. The last column is the slowest single block across several runs, because the clock speed varies.
 
-| Quality | 8-note chords, average | Pedal down, 12 notes/s, average | Worst block in any test |
+| Quality | 8-note chords, average | Pedal down, 12 notes/s, average | Slowest block seen |
 |---|---|---|---|
-| Eco | 9 % | 15 % | 40 % |
-| Balanced (default) | 14 % | 29 % | 54 % |
-| Full | 33 % | 54 % | 82 % |
+| Eco | 7 % | 9 % | 39 % |
+| Balanced (default) | 13 % | 19 % | 54 % |
+| Full | 24 % | 34 % | 70 % |
 
 To measure your own machine: `./build/host build/open-grand.lv2 time 128`
 
 ## Differences from upstream
 
 - **Tuning:** the original piano sits near A4 = 442.4 Hz. This port plays at 440 Hz, so it is in tune with other instruments. The stretch tuning between keys is unchanged.
+- **Velocity:** upstream switches between five separately fitted hammer layers. This port shapes each strike so that its spectrum moves gradually from one layer to the next. Small steps remain.
+- **Pedal:** upstream treats anything above half as fully down, and a damped note cannot be caught again. Here the dampers lift gradually between about CC64 = 32 and 83, and lifting them frees notes that are still sounding.
+- **Repeated notes:** upstream fades out the old note. Here the last strike keeps ringing, somewhat reduced, under the new one.
+- **Sympathetic strings:** four partials per string instead of one, and a stronger exchange by default.
 - **ARM:** upstream's native plugin uses scalar code on ARM. This one uses NEON.
 - **Compiler:** upstream's native engine builds with Clang and MSVC. This one also builds with GCC.
 - **Wrapper:** the JUCE plugin and its editor are replaced by a small LV2 wrapper with the same MIDI, pedal and limiter behaviour.
 
-Before retuning, the engine's output matches upstream's reference solver to within 0.00001 of full scale. The `parity` test checks this.
+With these extensions switched off, the engine's output matches upstream's reference solver to within 0.00001 of full scale. The `parity` test checks this.
 
 ## Development
 
@@ -87,7 +96,8 @@ Before retuning, the engine's output matches upstream's reference solver to with
 |---|---|
 | `src/` | LV2 wrapper, NEON vector type, plugin description and presets |
 | `test/host.cpp` | Small LV2 host with tests, timing and a WAV demo |
-| `tools/gen.py` | Runs upstream's adapter and fixes its output for GCC |
+| `tools/gen.py` | Runs upstream's adapter, fixes its output for GCC and adds this port's extensions |
+| `tools/spectrum.py` | Measures the hammer layers into `src/envelope.h` (needs numpy, only if `lune.bin` changes) |
 | `vendor/open_grand/` | Unmodified upstream files, with the commit in `UPSTREAM.txt` |
 
 ```bash
@@ -105,4 +115,4 @@ The fitted parameters, in `lune.bin` and the room geometry, are adapted by Open 
 - [The bitKlavier Grand](https://bitklavier.com/the-bitklavier-grand/), Princeton University: piano calibration
 - [Open Database of Spatial Room Impulse Responses](https://doi.org/10.5281/zenodo.4116247), Detmold University of Music: concert hall
 
-This port changes the piano's tuning at load, as described above. Full credits are in [`NOTICE.txt`](vendor/open_grand/NOTICE.txt). Keep that file with any copy of the plugin.
+This port changes the tuning, strike spectrum and resonance, as described above. Full credits are in [`NOTICE.txt`](vendor/open_grand/NOTICE.txt). Keep that file with any copy of the plugin.
