@@ -32,10 +32,10 @@ struct FlushDenormals {
 #endif
 };
 
-enum Port { MIDI, LEFT, RIGHT, GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, PORTS };
-constexpr float lowest[PORTS] = {0, 0, 0, -36, -1, 0, 0, 0, 0, 0, 415, 0};
-constexpr float highest[PORTS] = {0, 0, 0, 12, 1, 100, 150, 100, 3, 2, 466, 200};
-constexpr float initial[PORTS] = {0, 0, 0, 0, 0, 100, 100, 10, 0, 1, 440, 100};
+enum Port { MIDI, LEFT, RIGHT, GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, EVENNESS, PORTS };
+constexpr float lowest[PORTS] = {0, 0, 0, -36, -1, 0, 0, 0, 0, 0, 415, 0, 0};
+constexpr float highest[PORTS] = {0, 0, 0, 12, 1, 100, 150, 100, 3, 2, 466, 200, 100};
+constexpr float initial[PORTS] = {0, 0, 0, 0, 0, 100, 100, 10, 0, 2, 440, 100, 80};
 
 class Piano {
 public:
@@ -82,6 +82,7 @@ public:
         p->colour = 22 * value(TONE);
         p->setCpuMode(int(value(QUALITY) + .5f));
         p->setTuning(value(TUNING) / 440.f);
+        p->evenness = value(EVENNESS) * .01f;
         targetResonance = value(RESONANCE) * .01f * fullResonance;
         updatePedal();
         uint32_t pos = 0;

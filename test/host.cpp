@@ -23,12 +23,12 @@ static const LV2_Feature* features[] = {&feature, nullptr};
 static const LV2_Descriptor* d;
 static std::string bundle;
 struct Ev { long at; int a, b, c; };
-enum { GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, CONTROLS };
+enum { GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, EVENNESS, CONTROLS };
 
 struct Host {
     LV2_Handle h;
     double rate;
-    float c[CONTROLS] = {0, 0, 100, 100, 10, 0, 1, 440, 100};
+    float c[CONTROLS] = {0, 0, 100, 100, 10, 0, 2, 440, 100, 80};
     std::vector<float> l, r;
     std::vector<double> us;
     alignas(8) uint8_t buf[65536];
@@ -191,19 +191,39 @@ static int tests() {
     }
     {
         // Tone should not jump where one hammer layer hands over to the next. The layers
-        // are separate fits, so some difference remains. Version 0.1 averages 250 to 280 here.
+        // are separate fits: version 0.1 averages 250 to 280 cents here and 0.2 about 170.
+        // Only Full mixes neighbouring layers, which nearly removes the steps.
+        for (int q : {1, 2}) {
         double total = 0;
         for (int key : {40, 60, 72}) for (int v : {31, 56, 79, 103}) {
             double c[2];
             for (int i = 0; i < 2; i++) {
-                Host h; h.c[ROOM] = 0; h.c[TOUCH] = 2; h.play({{0, 0x90, key, v + i}}, .3);
+                Host h; h.c[ROOM] = 0; h.c[TOUCH] = 2; h.c[QUALITY] = q; h.play({{0, 0x90, key, v + i}}, .3);
                 double slope = 0, power = 0;  // rms of the derivative over rms: a brightness measure
                 for (size_t n = 1; n < h.l.size(); n++) { slope += std::pow(h.l[n] - h.l[n - 1], 2); power += h.l[n] * h.l[n]; }
                 c[i] = std::sqrt(slope / power);
             }
             total += std::fabs(1200 * std::log2(c[1] / c[0])) / 12;
         }
-        check(total < 190, "small brightness steps between layers (cents)", total);
+        check(total < (q == 2 ? 60 : 190), "small brightness steps between layers (quality, cents)", q, total);
+        }
+    }
+    {
+        // Neighbouring keys should be about equally loud, unless evenness is turned down.
+        int uneven[2]; double worst = 0;
+        for (int on = 0; on < 2; on++) {
+            Host h; h.c[ROOM] = 0; h.c[TOUCH] = 2; h.c[EVENNESS] = on ? 80 : 0;
+            std::vector<Ev> ev;
+            for (int i = 0; i < 88; i++) ev.push_back({i * 19200L, 0xb0, 120, 0}), ev.push_back({i * 19200L, 0x90, 21 + i, 60});
+            h.play(ev, 88 * .4);
+            uneven[on] = 0;
+            for (int i = 1; i < 88; i++) {
+                double step = std::fabs(db(h.rms(i * .4 + .012, i * .4 + .28), h.rms(i * .4 - .388, i * .4 - .12)));
+                uneven[on] += step > 3;
+                if (on) worst = std::max(worst, step);
+            }
+        }
+        check(uneven[0] > 5 && uneven[1] == 0, "even keyboard (steps over 3 dB without, worst dB)", uneven[0], worst);
     }
     for (double hz : {44100., 96000.}) {
         Host h(hz); h.c[ROOM] = 0; h.play({{0, 0x90, 69, 90}}, 1.1);
@@ -227,12 +247,13 @@ static int tests() {
 }
 static void timing(int block) {
     std::printf("budget %.0f us per %d frames\n%-9s %-34s %8s %8s %8s\n", block / .048, block, "quality", "scene", "avg %", "p99 %", "max %");
-    for (int q = 2; q >= 0; q--) for (int scene = 0; scene < 3; scene++) {
+    for (int q = 2; q >= 0; q--) for (int scene = 0; scene < 4; scene++) {
         std::vector<Ev> ev;
-        const char* name[] = {"8-note chords, 1/s, no pedal", "pedal down, 12 notes/s for 5 s", "32-note ff cluster, pedal down"};
+        const char* name[] = {"8-note chords, 1/s, no pedal", "pedal down, 12 notes/s for 5 s", "32-note ff cluster, pedal down", "pedal down, 12/s, any velocity"};
         if (scene == 0) for (int b = 0; b < 5; b++) for (int k : {36, 43, 48, 52, 60, 64, 67, 72}) { ev.push_back({b * 48000L, 0x90, k, 90}); ev.push_back({b * 48000L + 40000, 0x80, k, 0}); }
         if (scene == 1) { ev.push_back({0, 0xb0, 64, 127}); for (int i = 0; i < 60; i++) { ev.push_back({i * 4000L, 0x90, 28 + (i * 5) % 61, 80}); ev.push_back({i * 4000L + 3000, 0x80, 28 + (i * 5) % 61, 0}); } }
         if (scene == 2) { ev.push_back({0, 0xb0, 64, 127}); for (int i = 0; i < 32; i++) ev.push_back({100, 0x90, 24 + i * 2, 120}); }
+        if (scene == 3) { ev.push_back({0, 0xb0, 64, 127}); for (int i = 0; i < 60; i++) ev.push_back({i * 4000L, 0x90, 28 + (i * 5) % 61, 20 + (i * 37) % 100}); }
         Host h; h.c[QUALITY] = q; h.play(ev, 5, block);
         auto u = h.us; std::sort(u.begin(), u.end());
         double s = 0; for (double x : u) s += x;
@@ -258,7 +279,7 @@ static void demo(const std::string& out) {
 // Each event line is: milliseconds status data1 data2
 static int renderFile(int argc, char** argv) {
     if (argc < 6) return 1;
-    static const char* names[] = {"gain", "tone", "room", "width", "pedal", "touch", "quality", "tuning", "resonance"};
+    static const char* names[] = {"gain", "tone", "room", "width", "pedal", "touch", "quality", "tuning", "resonance", "evenness"};
     std::vector<Ev> ev;
     std::FILE* f = std::fopen(argv[3], "r");
     if (!f) return 1;

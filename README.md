@@ -13,7 +13,8 @@ It is an independent port, not an official Open Grand release.
 - Runs in real time on a Raspberry Pi 5, with NEON code for the string and room models
 - Three quality levels, to trade CPU for detail
 - Gradual half-pedalling, late pedal that catches a fading note, sostenuto and una corda
-- Tone that follows velocity, with only small steps between the fitted hammer layers
+- Tone that follows velocity smoothly
+- An even keyboard, with a control to bring back the original unevenness
 - Repeated notes that build on the string's earlier vibration
 - Sympathetic resonance with overtones, and an amount control
 - Six presets, from a dry close piano to a wide hall
@@ -59,9 +60,10 @@ The build is optimised for the machine it runs on. To make a bundle for other co
 | Stereo Width | 0 to 150 % | Mono to extra wide |
 | Sustain Depth | 0 to 100 % | How far the dampers are lifted when the pedal is up |
 | Touch | Balanced, Gentle, Linear, Original | Velocity response |
-| Quality | Eco, Balanced, Full | Number of string modes, voices and room detail |
+| Quality | Eco, Balanced, Full (default) | Number of string modes, voices and room detail. Full sounds the most natural. Use Balanced if you hear crackles |
 | A4 Tuning | 415 to 466 Hz | Concert pitch. Applies to notes played after the change |
 | String Resonance | 0 to 200 % | How strongly undamped strings answer other notes. Not available in Eco |
+| Key Evenness | 0 to 100 % | Evens out loudness between neighbouring keys. 0 is the piano as fitted |
 
 **Presets:** Concert Grand, Close Studio, Felt & Wood, Recital Hall, Bright Pop, Wide Nocturne. If you already use a reverb, start with Close Studio, which has no hall.
 
@@ -71,18 +73,21 @@ The build is optimised for the machine it runs on. To make a bundle for other co
 
 Share of the time available per 128-frame block on one Raspberry Pi 5 core at 48 kHz, with the hall on and Zynthian's default `powersave` governor. Averages are from one run. The last column is the slowest single block across several runs, because the clock speed varies.
 
-| Quality | 8-note chords, average | Pedal down, 12 notes/s, average | Slowest block seen |
+| Quality | 8-note chords, average | Pedal down, 12 notes/s at mixed velocities, average | Slowest block seen |
 |---|---|---|---|
 | Eco | 7 % | 9 % | 39 % |
-| Balanced (default) | 13 % | 19 % | 54 % |
-| Full | 24 % | 34 % | 70 % |
+| Balanced | 13 % | 19 % | 54 % |
+| Full (default) | 33 % | 42 % | 71 % |
+
+If other instruments or effects run at the same time and you hear crackles, set Quality to Balanced.
 
 To measure your own machine: `./build/host build/open-grand.lv2 time 128`
 
 ## Differences from upstream
 
 - **Tuning:** the original piano sits near A4 = 442.4 Hz. This port plays at 440 Hz, so it is in tune with other instruments. The stretch tuning between keys is unchanged.
-- **Velocity:** upstream switches between five separately fitted hammer layers. This port shapes each strike so that its spectrum moves gradually from one layer to the next. Small steps remain.
+- **Velocity:** upstream switches between five separately fitted hammer layers. This port shapes each strike so that its spectrum moves gradually from one layer to the next. At Full quality it also mixes both layers near a changeover. Eco and Balanced do not, so small steps remain there.
+- **Evenness:** at the same velocity, about 15 pairs of neighbouring keys in the fitted piano differ by more than 3 dB. This port corrects 80 % of each key's deviation by default.
 - **Pedal:** upstream treats anything above half as fully down, and a damped note cannot be caught again. Here the dampers lift gradually between about CC64 = 32 and 83, and lifting them frees notes that are still sounding.
 - **Repeated notes:** upstream fades out the old note. Here the last strike keeps ringing, somewhat reduced, under the new one.
 - **Sympathetic strings:** four partials per string instead of one, and a stronger exchange by default.
@@ -117,4 +122,4 @@ The fitted parameters, in `lune.bin` and the room geometry, are adapted by Open 
 - [The bitKlavier Grand](https://bitklavier.com/the-bitklavier-grand/), Princeton University: piano calibration
 - [Open Database of Spatial Room Impulse Responses](https://doi.org/10.5281/zenodo.4116247), Detmold University of Music: concert hall
 
-This port changes the tuning, strike spectrum and resonance, as described above. Full credits are in [`NOTICE.txt`](vendor/open_grand/NOTICE.txt). Keep that file with any copy of the plugin.
+This port changes the tuning, key loudness, strike spectrum and resonance, as described above. Full credits are in [`NOTICE.txt`](vendor/open_grand/NOTICE.txt). Keep that file with any copy of the plugin.

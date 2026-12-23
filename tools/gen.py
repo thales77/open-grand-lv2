@@ -58,15 +58,19 @@ replace(" int expiry[TOTAL4_GROUPS];\n", """ int expiry[TOTAL4_GROUPS];
  Vec omega[TOTAL4_GROUPS];  // radians per sample, for tuning a strike
  Vec band[TOTAL4_GROUPS];   // position in the envelope table
 """)
-replace(" unsigned char alive[MAXMODES/4];\n Group g[MAXMODES/4];\n};", """ unsigned char alive[MAXMODES/4];
+replace(" unsigned char alive[MAXMODES/4];\n Group g[MAXMODES/4];\n};", """ unsigned char alive[VOICE_GROUPS];
  int fadeLeft;float fade;   // brief loss while a new hammer touches a ringing string
- const Pole *pole;          // the shared table, or own when retuned
- Group g[MAXMODES/4];
- Pole own[MAXMODES/4];
+ const Pole *pole;          // the shared tables, or the voice's own when it is
+ const int *expiry;         // retuned or blended from two layers
+ Group g[VOICE_GROUPS];
+ Pole ownPole[VOICE_GROUPS];
+ int ownExpiry[VOICE_GROUPS];
 };""")
+replace("struct StrikeMeta {", "static constexpr int VOICE_GROUPS=2*MAXMODES/4;  // room for two hammer layers\nstruct StrikeMeta {")
 replace("int cpuMode=2;\n", """int cpuMode=2;
 bool live=false;            // this port's extensions. Set before init()
 float tuning=1;             // frequency ratio for new strikes
+float evenness=0;           // 0 as fitted, 1 every key on a smooth loudness curve
 """)
 replace("    float q0=0.f;\n    for(int b=0;b<4;b++){", """    float q0=0.f;
     LUNE_ALIGN16 float om[4]={0},bp[4]={0};
@@ -135,50 +139,92 @@ void dampers(void){
 
 # --- Strike: tone that follows velocity, and tuning --------------------------------
 replace("void strike(int m,int velocity,int controller){\n", """// The five hammer layers were fitted separately, so tone jumps where one takes over
-// from the next. Shape each strike towards an envelope interpolated between layers.
-void shape(Voice* v,int k,int j,float velocity){
+// from the next. Shape each strike towards an envelope interpolated between the layers
+// around its velocity. Close to a handover, play a mixture of both layers.
+void live_strike(Voice* v,int k,int j,int velocity,int controller){
  static const float knots[]={18,44,68,91,115};
+ static constexpr float HANDOVER=.2f;  // half width, as a share of the gap between knots
+ const float tone=velocity+colour;
  int i=1;
- while(i<4&&velocity>knots[i])i++;
- float u=(velocity-knots[i-1])/(knots[i]-knots[i-1]);
+ while(i<4&&tone>knots[i])i++;
+ float u=(tone-knots[i-1])/(knots[i]-knots[i-1]);
  u=u<0?0:u>1?1:u;
+ const int pair=i-1;                   // layers pair and pair+1 surround this velocity
+ float upper=.5f+(u-.5f)/(2*HANDOVER);
+ upper=upper<0?0:upper>1?1:upper;
+ if(cpuMode<2)upper=j==i;              // only Full pays for a second layer
+ const float share[2]={1-upper,upper};
  const auto& table=envelope[v->tier][k];
- float gain[ENVELOPE_BANDS],before=0,after=0;
- for(int b=0;b<ENVELOPE_BANDS;b++){
-  const float now=table[j][b];
-  float db=table[i-1][b]+u*(table[i][b]-table[i-1][b])-now;
-  db=db<-15?-15:db>15?15:db;
-  gain[b]=std::exp(.11512925465f*db);
-  float power=std::exp(.2302585093f*now);
-  before+=power;after+=power*gain[b]*gain[b];
+
+ float gain[2][ENVELOPE_BANDS];
+ for(int n=0;n<2;n++){
+  const int layer=pair+n;
+  if(share[n]==0)continue;
+  float before=0,after=0;
+  for(int b=0;b<ENVELOPE_BANDS;b++){
+   const float now=table[layer][b];
+   float db=table[i-1][b]+u*(table[i][b]-table[i-1][b])-now;
+   db=db<-15?-15:db>15?15:db;
+   gain[n][b]=std::exp(.11512925465f*db);
+   const float power=std::exp(.2302585093f*now);
+   before+=power;after+=power*gain[n][b]*gain[n][b];
+  }
+  float level=share[n]*std::sqrt(before/after);
+  // v->level is set for layer j. Bring the other one to the same loudness.
+  if(layer!=j)level*=controller?std::exp(.11512925465f*(attack_db[k][j]-attack_db[k][layer]))
+                               :compensation[k][layer]/compensation[k][j];
+  for(int b=0;b<ENVELOPE_BANDS;b++){
+   // Partials that are out of phase are turned over below, so that the layers never
+   // cancel. Make up for what is still lost where they only partly agree.
+   const float sum=share[0]*share[0]+share[1]*share[1]+2*share[0]*share[1]*std::fabs(agreement[k][pair][b]);
+   gain[n][b]*=level/std::sqrt(sum);
+  }
  }
- float level=std::sqrt(before/after),most=0;
- for(float& g:gain)g*=level;
+
+ // Merge the groups by expiry, latest first, as evolve() drops them from the end.
+ const StrikeMeta* s=&bank.strikes[v->tier][0][k];
+ const StrikeMeta part[2]={s[88*pair],s[88*(pair+1)]};
+ int at[2]={0,0};
+ const int count[2]={share[0]>0?part[0].groups:0,share[1]>0?part[1].groups:0};
+ const bool shared=tuning==1&&(!count[0]||!count[1]);
+ const float bend=tuning-1;
+ float most=0;
+ v->groups=count[0]+count[1];
  for(int g=0;g<v->groups;g++){
-  const Vec p=bank.band[v->first+g];
+  int n=at[0]>=count[0]||(at[1]<count[1]&&bank.expiry[part[1].first+at[1]]>bank.expiry[part[0].first+at[0]]);
+  const int slot=part[n].first+at[n]++;
+  const Vec p=bank.band[slot];
   LUNE_ALIGN16 float a[4];
   for(int b=0;b<4;b++){
-   int n=(int)p[b];
-   a[b]=gain[n]+(p[b]-n)*(gain[n+1]-gain[n]);
+   int q=(int)p[b];
+   a[b]=gain[n][q]+(p[b]-q)*(gain[n][q+1]-gain[n][q]);
+   if(n&&share[0]>0&&agreement[k][pair][(int)(p[b]+.5f)]<0)a[b]=-a[b];
   }
-  Vec w=Vec::load(a);
-  Group& s=v->g[g];
-  s.x*=w;s.y*=w;s.r*=w;s.s*=w;
+  const Vec w=Vec::load(a);
+  Group& to=v->g[g];
+  to=bank.initG[slot];
+  to.x*=w;to.y*=w;to.r*=w;to.s*=w;
   // Loudest group, by the same measure that evolve() retires quiet groups with.
-  most=std::fmax(most,lune_simd::max_abs(s.x)+lune_simd::max_abs(s.y)+lune_simd::max_abs(s.r)+lune_simd::max_abs(s.s));
+  most=std::fmax(most,lune_simd::max_abs(to.x)+lune_simd::max_abs(to.y)+lune_simd::max_abs(to.r)+lune_simd::max_abs(to.s));
+  v->alive[g]=1;
+  if(shared)continue;
+  v->ownExpiry[g]=bank.expiry[slot];
+  // Turn each pole by the small angle between the fitted and the wanted pitch.
+  const Pole& o=bank.poles[slot];
+  const Vec t=bank.omega[slot]*bend,q=t*t;
+  const Vec sn=t*(Vec(1.f)-q*(1/6.f)*(Vec(1.f)-q*(1/20.f)));
+  const Vec cs=Vec(1.f)-q*.5f*(Vec(1.f)-q*(1/12.f)*(Vec(1.f)-q*(1/30.f)));
+  v->ownPole[g].c=o.c*cs-o.d*sn;v->ownPole[g].d=o.d*cs+o.c*sn;
  }
+ if(!shared){v->pole=v->ownPole;v->expiry=v->ownExpiry;}
  v->maxAmp=std::fmin(v->maxAmp,most);
-}
-// Turn each pole by the small angle between the fitted and the wanted pitch.
-void retune(Voice* v){
- for(int g=0;g<v->groups;g++){
-  const Pole& p=bank.poles[v->first+g];
-  Vec a=bank.omega[v->first+g]*(tuning-1),q=a*a;
-  Vec s=a*(Vec(1.f)-q*(1/6.f)*(Vec(1.f)-q*(1/20.f)));
-  Vec c=Vec(1.f)-q*.5f*(Vec(1.f)-q*(1/12.f)*(Vec(1.f)-q*(1/30.f)));
-  v->own[g].c=p.c*c-p.d*s;v->own[g].d=p.d*c+p.c*s;
- }
- v->pole=v->own;
+
+ // Even loudness across the keyboard. Follows the velocity played, not the voicing.
+ int e=1;
+ while(e<4&&velocity>knots[e])e++;
+ float z=(velocity-knots[e-1])/(knots[e]-knots[e-1]);
+ z=z<0?0:z>1?1:z;
+ v->level*=std::exp(.11512925465f*evenness*(evening[k][e-1]+z*(evening[k][e]-evening[k][e-1])));
 }
 void strike(int m,int velocity,int controller){
  if(live)restrike(m);
@@ -190,13 +236,13 @@ replace("""  v->g[i]=bank.initG[v->first+i];
 """, """  v->g[i]=bank.initG[v->first+i];
   v->alive[i]=1;
  }
- v->fadeLeft=0;v->pole=bank.poles+v->first;
- if(live)shape(v,m-21,j,velocity+colour);
- if(tuning!=1)retune(v);
+ v->fadeLeft=0;v->pole=bank.poles+v->first;v->expiry=bank.expiry+v->first;
+ if(live)live_strike(v,m-21,j,velocity,controller);
 """)
 if src.count("bank.poles+v->first+j") != 3:
     fail("advance() calls changed")
 src = src.replace("bank.poles+v->first+j", "v->pole+j")
+replace("bank.expiry[v->first+v->groups-1]<v->age", "v->expiry[v->groups-1]<v->age")
 replace("  v->contact*=v->transfer;v->level*=v->loss;\n", """  v->contact*=v->transfer;v->level*=v->loss;
   if(v->fadeLeft){v->level*=v->fade;v->fadeLeft--;}
 """)
