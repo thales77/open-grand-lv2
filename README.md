@@ -6,6 +6,8 @@ This is a port of the *Lune Physical* piano engine from [Open Grand](https://git
 
 It is an independent port, not an official Open Grand release.
 
+**[▶ Listen to a 20-second demo](https://raw.githubusercontent.com/thales77/open-grand-lv2/main/docs/open-grand-demo.mp3)** (MP3). The piece is *Afterlight*, the example clip from Open Grand, played at Full quality with the room at 60 %.
+
 ## Features
 
 - Runs in real time on a Raspberry Pi 5, with NEON code for the string and room models
