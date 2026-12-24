@@ -1,5 +1,7 @@
 # Open Grand LV2
 
+![A black concert grand piano with its lid open](docs/open-grand.jpg)
+
 A physically modelled concert grand for [Zynthian](https://zynthian.org) and other Linux LV2 hosts.
 
 This is a port of the *Lune Physical* piano engine from [Open Grand](https://github.com/o-zhu/open_grand) by Oliver Zhu. The sound is computed as you play, from hammers, strings, dampers, sympathetic resonance and a simulated hall. There are no audio samples to load: the whole plugin is about 3 MB.
@@ -134,4 +136,4 @@ The fitted parameters, in `lune.bin` and the room geometry, are adapted by Open 
 - [The bitKlavier Grand](https://bitklavier.com/the-bitklavier-grand/), Princeton University: piano calibration
 - [Open Database of Spatial Room Impulse Responses](https://doi.org/10.5281/zenodo.4116247), Detmold University of Music: concert hall
 
-This port changes the tuning, key loudness, strike spectrum and resonance, as described above. Full credits are in [`NOTICE.txt`](vendor/open_grand/NOTICE.txt). Keep that file with any copy of the plugin.
+This port changes the tuning, key loudness, strike spectrum and resonance, as described above. The piano picture comes from Open Grand (MIT). Full credits are in [`NOTICE.txt`](vendor/open_grand/NOTICE.txt). Keep that file with any copy of the plugin.
