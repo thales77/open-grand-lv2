@@ -22,20 +22,32 @@ It is an independent port, not an official Open Grand release.
 
 ## Install on a Zynthian
 
-You need SSH access to the Zynthian as `root`. Save your snapshot first, because the last step restarts Zynthian.
+1. Save your snapshot, because Zynthian has to restart at the end.
+2. Open `http://zynthian.local` in a browser and go to the **Terminal** page.
+3. Paste this line and press Enter:
 
 ```bash
-git clone https://github.com/thales77/open-grand-lv2.git
-cd open-grand-lv2
-./deploy.sh                      # default host: root@zynthian.local
-ssh root@zynthian.local systemctl restart zynthian
+curl -fsSL https://raw.githubusercontent.com/thales77/open-grand-lv2/main/install.sh | bash
 ```
 
-`deploy.sh` needs `rsync` on your computer. It copies the source to the Zynthian, builds and tests it there, installs the plugin and registers it. Then add an instrument chain and choose **Piano → Open Grand**.
+4. Answer `y` when it offers to restart Zynthian.
+5. Add an instrument chain and choose **Piano → Open Grand**.
 
-To update, run `git pull` and `./deploy.sh` again, then remove and re-add the chain.
+The [installer](install.sh) downloads a ready-made plugin, checks that it plays on your machine, and registers it with Zynthian. Nothing is changed if that check fails.
 
-Tested on a Raspberry Pi 5 (4 GB) with ZynthianOS on Debian 13, at 48 kHz with 128-frame periods. Older Pis are untested.
+**Update:** run the same line again. The previous version is kept in `/root/open-grand-backup`.
+
+**Remove:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thales77/open-grand-lv2/main/install.sh | bash -s uninstall
+```
+
+Tested on a Raspberry Pi 5 (4 GB) with ZynthianOS on Debian 13, at 48 kHz with 128-frame periods. The download is built to run on a Pi 4 as well, but nobody has tested that yet.
+
+### Build it yourself
+
+With SSH access and `rsync` on your computer, `./deploy.sh` copies this source to the Zynthian, builds and tests it there, and installs the result. `package.sh` makes the download that the installer uses.
 
 ## Install on other Linux systems
 
