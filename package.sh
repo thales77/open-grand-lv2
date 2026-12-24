@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 CPU=${1:-cortex-a72}
 BUILD=build/package-$CPU
-NAME=open-grand-lv2-$(uname -m).tar.gz
+NAME=open-grand-lv2-arm64.tar.gz
 nice cmake -S . -B "$BUILD" -DOPEN_GRAND_CPU="$CPU" -DCMAKE_CXX_STANDARD_LIBRARIES="-static-libstdc++ -static-libgcc" >/dev/null
 nice cmake --build "$BUILD" -j3
 (cd "$BUILD" && nice ctest --output-on-failure)

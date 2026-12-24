@@ -9,7 +9,7 @@
 set -eo pipefail
 
 RELEASE=https://github.com/thales77/open-grand-lv2/releases/latest/download
-PACKAGE=open-grand-lv2-aarch64.tar.gz
+PACKAGE=open-grand-lv2-arm64.tar.gz
 KEY="JV/Open Grand"
 URI=urn:open-grand-lv2:piano
 LV2=/zynthian/zynthian-plugins/lv2
