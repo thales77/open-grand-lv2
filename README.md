@@ -20,7 +20,8 @@ It is an independent port, not an official Open Grand release.
 - Repeated notes that build on the string's earlier vibration
 - Sympathetic resonance with overtones, and an amount control
 - Six presets, from a dry close piano to a wide hall
-- No GUI and no JUCE, so it suits headless hosts. The controls appear as normal LV2 parameters
+- A touchscreen view for Zynthian, with the strings, keys and pedals moving as you play
+- No desktop window and no JUCE, so it suits headless hosts. The controls appear as normal LV2 parameters
 
 ## Install on a Zynthian
 
@@ -80,6 +81,14 @@ cp -r build/open-grand.lv2 ~/.lv2/
 
 The build is optimised for the machine it runs on. To make a bundle for other computers, set a baseline CPU, for example `-DOPEN_GRAND_CPU=x86-64-v3`.
 
+## The Zynthian screen
+
+![The Open Grand screen on Zynthian: strings above a keyboard, with three pedals and tabs for the control pages](docs/zynthian-screen.png)
+
+Open the piano's controls to see it. Strings you strike turn gold and fade with the note, strings that ring along turn blue, and the keys and pedals follow your playing. Tap **Sound**, **Playing** or **Setup** to choose what the knobs change.
+
+This needs Zynthian's development version, currently the `tomita` branch. The stable version (2612.2) shows the normal control pages instead, and the piano sounds the same.
+
 ## Controls
 
 On Zynthian the controls are on three pages: **Sound** (Output, Voicing, Concert Room, Stereo Width), **Playing** (Sustain Depth, Touch, String Resonance, Key Evenness) and **Setup** (Quality, A4 Tuning).
@@ -133,7 +142,7 @@ With these extensions switched off, the engine's output matches upstream's refer
 
 | Path | Contents |
 |---|---|
-| `src/` | LV2 wrapper, NEON vector type, plugin description and presets |
+| `src/` | LV2 wrapper, NEON vector type, plugin description, presets and the Zynthian screen |
 | `test/host.cpp` | Small LV2 host with tests, timing and a WAV demo |
 | `tools/gen.py` | Runs upstream's adapter, fixes its output for GCC and adds this port's extensions |
 | `tools/spectrum.py` | Measures the hammer layers into `src/envelope.h` (needs numpy, only if `lune.bin` changes) |
