@@ -29,6 +29,7 @@ struct Host {
     LV2_Handle h;
     double rate;
     float c[CONTROLS] = {0, 0, 100, 100, 10, 0, 2, 440, 100, 80};
+    float display[27];
     std::vector<float> l, r;
     std::vector<double> us;
     alignas(8) uint8_t buf[65536];
@@ -36,6 +37,7 @@ struct Host {
         h = d->instantiate(d, rate, bundle.c_str(), features);
         if (!h) { std::puts("instantiate failed"); std::exit(2); }
         for (int i = 0; i < CONTROLS; i++) d->connect_port(h, 3 + i, &c[i]);
+        for (int i = 0; i < 27; i++) display[i] = -1, d->connect_port(h, 13 + i, &display[i]);
         d->connect_port(h, 0, buf);
         d->activate(h);
     }
@@ -66,6 +68,12 @@ struct Host {
             t += n;
         }
     }
+    // Unpack the display ports, as the Zynthian widget does.
+    int string(int key) const { int k = key - 21; return int(display[k / 4]) >> (6 * (k % 4)) & 63; }
+    bool struck(int key) const { return string(key) & 32; }
+    int level(int key) const { return string(key) & 31; }
+    bool held(int key) const { int k = key - 21; return int(display[22 + k / 22]) >> (k % 22) & 1; }
+    int pedal(int i) const { return int(display[26]) >> (7 * i) & 127; }
     double rms(double from, double to) const {
         double s = 0; long a = long(from * rate), b = long(to * rate);
         for (long i = a; i < b; i++) s += l[i] * l[i] + r[i] * r[i];
@@ -225,6 +233,37 @@ static int tests() {
         }
         check(uneven[0] > 5 && uneven[1] == 0, "even keyboard (steps over 3 dB without, worst dB)", uneven[0], worst);
     }
+    {
+        Host h; h.c[ROOM] = 0; h.c[PEDAL] = 0;
+        h.play({}, .1);
+        bool still = true;
+        for (float x : h.display) still &= x == 0;
+        check(still, "display: at rest");
+        h.play({{0, 0x90, 48, 100}, {0, 0x90, 108, 100}}, .2);
+        int others = 0, lit = 0;
+        for (int k = 21; k <= 108; k++) others += h.held(k), lit += h.struck(k);
+        check(h.held(48) && h.held(108) && others == 2 && h.struck(48) && h.struck(108) && lit == 2, "display: keys and struck strings", others, lit);
+        int loud = h.level(48);
+        h.play({}, 2);
+        check(h.level(48) < loud && h.level(48) > 0, "display: a held note fades", loud, h.level(48));
+        int answering = 0;
+        for (int k = 21; k <= 91; k++) answering += !h.struck(k) && h.level(k) > 12;
+        check(answering == 0, "display: damped strings stay dark", answering);
+        h.play({{0, 0xb0, 64, 64}, {0, 0xb0, 67, 127}, {0, 0xb0, 66, 127}, {0, 0x80, 48, 0}, {0, 0x80, 108, 0}}, .1);
+        check(h.pedal(0) == 64 && h.pedal(1) == 127 && h.pedal(2) == 127 && !h.held(48), "display: pedals", h.pedal(0), h.pedal(2));
+        h.play({{0, 0xb0, 64, 127}, {0, 0x90, 48, 110}}, 1);
+        answering = 0;
+        for (int k = 21; k <= 108; k++) answering += !h.struck(k) && h.level(k) > 12;
+        check(answering > 5, "display: undamped strings answer", answering);
+        h.play({{0, 0xb0, 120, 0}}, .1);
+        lit = 0;
+        for (int k = 21; k <= 108; k++) lit += h.level(k);
+        check(lit == 0, "display: dark after CC120", lit);
+        Host quiet, bare; quiet.play({{0, 0x90, 60, 90}}, 1);
+        for (int i = 0; i < 27; i++) d->connect_port(bare.h, 13 + i, nullptr);
+        bare.play({{0, 0x90, 60, 90}}, 1);
+        check(quiet.l == bare.l && quiet.r == bare.r, "same sound without the display ports");
+    }
     for (double hz : {44100., 96000.}) {
         Host h(hz); h.c[ROOM] = 0; h.play({{0, 0x90, 69, 90}}, 1.1);
         check(std::fabs(cents(h, 440)) <= 3, "in tune at rate", hz, cents(h, 440));
@@ -298,6 +337,25 @@ static int renderFile(int argc, char** argv) {
     for (size_t i = 0; i < h.l.size(); i++) { std::fwrite(&h.l[i], 4, 1, f); std::fwrite(&h.r[i], 4, 1, f); }
     return std::fclose(f);
 }
+// watch <events.txt> <seconds>: print the display ports 30 times a second.
+static int watch(int argc, char** argv) {
+    if (argc < 5) return 1;
+    std::vector<Ev> ev;
+    std::FILE* f = std::fopen(argv[3], "r");
+    if (!f) return 1;
+    double ms; int a, b, c;
+    while (std::fscanf(f, "%lf %d %d %d", &ms, &a, &b, &c) == 4) ev.push_back({std::lround(ms * 48), a, b, c});
+    std::fclose(f);
+    Host h;
+    for (int i = 0; i < std::atof(argv[4]) * 30; i++) {
+        std::vector<Ev> now;
+        for (auto e : ev) if (e.at >= i * 1600L && e.at < (i + 1) * 1600L) now.push_back({e.at - i * 1600L, e.a, e.b, e.c});
+        h.play(now, 1600 / 48000.);
+        for (float x : h.display) std::printf("%.0f ", x);
+        std::puts("");
+    }
+    return 0;
+}
 int main(int argc, char** argv) {
     if (argc < 3) return 1;
     bundle = argv[1];
@@ -307,6 +365,7 @@ int main(int argc, char** argv) {
     std::string mode = argv[2];
     if (mode == "test") return tests();
     if (mode == "render") return renderFile(argc, argv);
+    if (mode == "watch") return watch(argc, argv);
     if (mode == "time") timing(argc > 3 ? std::atoi(argv[3]) : 128);
     if (mode == "demo") demo(argc > 3 ? argv[3] : ".");
 }

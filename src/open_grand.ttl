@@ -29,9 +29,11 @@
     doap:license <http://opensource.org/licenses/MIT> ;
     doap:maintainer [ foaf:name "Open Grand contributors" ; foaf:homepage <https://github.com/o-zhu/open_grand> ] ;
     rdfs:comment "Physically modelled concert grand. LV2 port of the Lune Physical engine from Open Grand." ;
-    lv2:minorVersion 2 ; lv2:microVersion 4 ;
+    lv2:minorVersion 4 ; lv2:microVersion 0 ;
     lv2:requiredFeature urid:map ;
     lv2:optionalFeature lv2:hardRTCapable ;
+    # Ports 13 to 39 are packed data for the Zynthian widget. See updateDisplay() in open_grand.cpp.
+    # Not marked pprop:notOnGUI, because Zynthian's jalv does not send such ports to the widget.
     lv2:port [
         a lv2:InputPort, atom:AtomPort ; atom:bufferType atom:Sequence ; atom:supports midi:MidiEvent ;
         lv2:designation lv2:control ; lv2:index 0 ; lv2:symbol "midi_in" ; lv2:name "MIDI In"
@@ -83,4 +85,112 @@
         a lv2:InputPort, lv2:ControlPort ; lv2:index 12 ; lv2:symbol "evenness" ; lv2:name "Key Evenness" ;
         pg:group <urn:open-grand-lv2:piano#playing> ;
         lv2:default 80.0 ; lv2:minimum 0.0 ; lv2:maximum 100.0 ; units:unit units:pc
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 13 ; lv2:symbol "strings_1" ; lv2:name "Strings 1" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 14 ; lv2:symbol "strings_2" ; lv2:name "Strings 2" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 15 ; lv2:symbol "strings_3" ; lv2:name "Strings 3" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 16 ; lv2:symbol "strings_4" ; lv2:name "Strings 4" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 17 ; lv2:symbol "strings_5" ; lv2:name "Strings 5" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 18 ; lv2:symbol "strings_6" ; lv2:name "Strings 6" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 19 ; lv2:symbol "strings_7" ; lv2:name "Strings 7" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 20 ; lv2:symbol "strings_8" ; lv2:name "Strings 8" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 21 ; lv2:symbol "strings_9" ; lv2:name "Strings 9" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 22 ; lv2:symbol "strings_10" ; lv2:name "Strings 10" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 23 ; lv2:symbol "strings_11" ; lv2:name "Strings 11" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 24 ; lv2:symbol "strings_12" ; lv2:name "Strings 12" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 25 ; lv2:symbol "strings_13" ; lv2:name "Strings 13" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 26 ; lv2:symbol "strings_14" ; lv2:name "Strings 14" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 27 ; lv2:symbol "strings_15" ; lv2:name "Strings 15" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 28 ; lv2:symbol "strings_16" ; lv2:name "Strings 16" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 29 ; lv2:symbol "strings_17" ; lv2:name "Strings 17" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 30 ; lv2:symbol "strings_18" ; lv2:name "Strings 18" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 31 ; lv2:symbol "strings_19" ; lv2:name "Strings 19" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 32 ; lv2:symbol "strings_20" ; lv2:name "Strings 20" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 33 ; lv2:symbol "strings_21" ; lv2:name "Strings 21" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 34 ; lv2:symbol "strings_22" ; lv2:name "Strings 22" ;
+        lv2:minimum 0 ; lv2:maximum 16777215 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 35 ; lv2:symbol "keys_1" ; lv2:name "Keys 1" ;
+        lv2:minimum 0 ; lv2:maximum 4194303 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 36 ; lv2:symbol "keys_2" ; lv2:name "Keys 2" ;
+        lv2:minimum 0 ; lv2:maximum 4194303 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 37 ; lv2:symbol "keys_3" ; lv2:name "Keys 3" ;
+        lv2:minimum 0 ; lv2:maximum 4194303 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 38 ; lv2:symbol "keys_4" ; lv2:name "Keys 4" ;
+        lv2:minimum 0 ; lv2:maximum 4194303 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
+    ] , [
+        a lv2:OutputPort, lv2:ControlPort ; lv2:index 39 ; lv2:symbol "pedals" ; lv2:name "Pedals" ;
+        lv2:minimum 0 ; lv2:maximum 2097151 ;
+        lv2:portProperty lv2:integer, lv2:connectionOptional
     ] .

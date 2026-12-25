@@ -33,6 +33,9 @@ struct FlushDenormals {
 };
 
 enum Port { MIDI, LEFT, RIGHT, GAIN, TONE, ROOM, WIDTH, PEDAL, TOUCH, QUALITY, TUNING, RESONANCE, EVENNESS, PORTS };
+// Output ports for the display, after the controls. Whole numbers below 2^24, which a float
+// holds exactly: 22 with four strings of 6 bits, 4 with the held keys, 1 with the pedals.
+constexpr int STRINGS = 22, KEYS = 4, DISPLAY = STRINGS + KEYS + 1;
 constexpr float lowest[PORTS] = {0, 0, 0, -36, -1, 0, 0, 0, 0, 0, 415, 0, 0};
 constexpr float highest[PORTS] = {0, 0, 0, 12, 1, 100, 150, 100, 3, 2, 466, 200, 100};
 constexpr float initial[PORTS] = {0, 0, 0, 0, 0, 100, 100, 10, 0, 2, 440, 100, 80};
@@ -42,6 +45,7 @@ public:
     const LV2_Atom_Sequence* midi = nullptr;
     float *left = nullptr, *right = nullptr;
     const float* control[PORTS] = {};
+    float* display[DISPLAY] = {};
     LV2_URID midiEvent = 0;
 
     bool load(const char* bundle, double sampleRate) {
@@ -72,6 +76,8 @@ public:
         lastPedal = -1;
         silent = 0;
         sleeping = true;
+        std::fill(std::begin(swing), std::end(swing), 0.f);
+        untilDisplay = 0;
     }
 
     void run(uint32_t frames) {
@@ -100,18 +106,27 @@ public:
             else note(k, type == 0x90 ? v : 0, source);
         }
         render(pos, frames);
+        untilDisplay -= int(frames);
+        if (untilDisplay <= 0) {
+            untilDisplay = rate / 40;
+            updateDisplay();
+        }
+        for (int i = 0; i < DISPLAY; i++) if (display[i]) *display[i] = shown[i];
     }
 
 private:
     std::unique_ptr<Lune> p = std::make_unique<Lune>();
     // Exchange with the undamped strings at 100 %, relative to upstream.
     static constexpr float fullResonance = 18;
+    static constexpr float sympathyTop = .5f;  // brightest sympathetic string on the display
     float targetResonance = fullResonance;
     unsigned owners[128] = {};
     int rate = 48000, silent = 0;
     bool sleeping = true;
     float gain = 1, width = 1, mix = 1, slew = 0, targetGain = 1, targetWidth = 1, targetMix = 1;
     float sustain = 0, lastPedal = -1;
+    float swing[88] = {}, shown[DISPLAY] = {};  // recent peak of each struck string, port values
+    int untilDisplay = 0;
 
     float value(Port i) const {
         float x = control[i] ? *control[i] : initial[i];
@@ -120,6 +135,42 @@ private:
     void updatePedal() {
         float x = std::max(sustain, value(PEDAL) * .01f);
         if (x != lastPedal) p->event(3, 64, lastPedal = x);
+    }
+    // Follow the loudness of the struck strings. Only reads the engine.
+    void follow(int n) {
+        const float fall = std::exp(-float(n) / (.06f * rate));
+        for (int k = 0; k < 88; k++) {
+            float peak = 0;
+            if (p->ownUsed[k]) for (int i = 0; i < n; i++) peak = std::max(peak, std::abs(p->own[k][i]));
+            swing[k] = std::max(peak, swing[k] * fall);
+        }
+    }
+    // 0 is at rest, 1 to 31 are 2 dB apart.
+    static int steps(float amplitude, float top) {
+        if (!(amplitude > 0)) return 0;
+        return std::clamp(int(std::lround(31 + 10 * std::log10(amplitude / top))), 0, 31);
+    }
+    void updateDisplay() {
+        const bool bed = !sleeping && p->cpuMode >= 1 && p->resonance > 0;
+        for (int port = 0; port < STRINGS; port++) {
+            int bits = 0;
+            for (int i = 0; i < 4; i++) {
+                int k = port * 4 + i, level = sleeping ? 0 : steps(swing[k], .1f), struck = level > 0;
+                if (!struck && bed) {
+                    float energy = p->sum(p->bed[k].x * p->bed[k].x + p->bed[k].y * p->bed[k].y);
+                    level = steps(std::sqrt(energy), sympathyTop);
+                }
+                bits |= (level | struck << 5) << (6 * i);
+            }
+            shown[port] = float(bits);
+        }
+        for (int port = 0; port < KEYS; port++) {
+            int bits = 0;
+            for (int i = 0; i < 22; i++) bits |= (p->down[port * 22 + i] != 0) << i;
+            shown[STRINGS + port] = float(bits);
+        }
+        auto seven = [](float x) { return int(std::lround(127 * std::clamp(x, 0.f, 1.f))); };
+        shown[STRINGS + KEYS] = float(seven(sustain) | seven(p->hold) << 7 | seven(p->soft) << 14);
     }
     void note(int k, int v, unsigned source) {
         if (k < 21 || k > 108) return;
@@ -164,6 +215,7 @@ private:
             p->wet = std::min(1.f, mix / .38f);
             p->echo = std::max(0.f, mix - .38f) * .45f;
             const float* audio = p->render(n);
+            follow(n);
             float magnitude = 0;
             for (int i = 0; i < n; i++) {
                 gain += (targetGain - gain) * slew;
@@ -207,6 +259,7 @@ void connect(LV2_Handle h, uint32_t port, void* data) {
     else if (port == LEFT) p.left = static_cast<float*>(data);
     else if (port == RIGHT) p.right = static_cast<float*>(data);
     else if (port < PORTS) p.control[port] = static_cast<const float*>(data);
+    else if (port < PORTS + DISPLAY) p.display[port - PORTS] = static_cast<float*>(data);
 }
 void activate(LV2_Handle h) { static_cast<Piano*>(h)->reset(); }
 void run(LV2_Handle h, uint32_t n) { static_cast<Piano*>(h)->run(n); }

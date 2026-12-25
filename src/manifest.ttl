@@ -5,8 +5,10 @@
 @prefix midi: <http://lv2plug.in/ns/ext/midi#> .
 @prefix pset: <http://lv2plug.in/ns/ext/presets#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ui: <http://lv2plug.in/ns/extensions/ui#> .
 @prefix units: <http://lv2plug.in/ns/extensions/units#> .
 @prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+@prefix zyngui: <http://zynthian.org/ns/lv2/zyngui#> .
 
 <urn:open-grand-lv2:piano> a lv2:Plugin ; lv2:binary <open_grand.so> ; rdfs:seeAlso <open_grand.ttl> .
 <urn:open-grand-lv2:preset:concert-grand> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Concert Grand" ; rdfs:seeAlso <presets.ttl> .
@@ -15,3 +17,12 @@
 <urn:open-grand-lv2:preset:recital-hall> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Recital Hall" ; rdfs:seeAlso <presets.ttl> .
 <urn:open-grand-lv2:preset:bright-pop> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Bright Pop" ; rdfs:seeAlso <presets.ttl> .
 <urn:open-grand-lv2:preset:wide-nocturne> a pset:Preset ; lv2:appliesTo <urn:open-grand-lv2:piano> ; rdfs:label "Wide Nocturne" ; rdfs:seeAlso <presets.ttl> .
+
+# The piano's own screen on Zynthian.
+<urn:open-grand-lv2:piano> ui:ui <urn:open-grand-lv2:piano#zyngui> .
+<urn:open-grand-lv2:piano#zyngui>
+    a zyngui:widget ;
+    rdfs:label "Open Grand" ;
+    ui:binary <zynthian_widget_open_grand.py> ;
+    zyngui:apiVersion 1 ;
+    zyngui:help <zynthian_widget_open_grand.html> .
