@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(OpenGrandLV2 VERSION 0.3.0 LANGUAGES C CXX)
+project(OpenGrandLV2 VERSION 0.3.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -30,6 +30,9 @@ add_library(open_grand MODULE src/open_grand.cpp)
 add_dependencies(open_grand lune)
 set_target_properties(open_grand PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden
     LIBRARY_OUTPUT_DIRECTORY ${BUNDLE})
+# Relink, and so copy the bundle files again, when only a description changes.
+set_property(TARGET open_grand PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/manifest.ttl
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/open_grand.ttl ${CMAKE_CURRENT_SOURCE_DIR}/src/presets.ttl)
 target_link_options(open_grand PRIVATE -Wl,--no-undefined)
 add_custom_command(TARGET open_grand POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

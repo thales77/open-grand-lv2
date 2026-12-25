@@ -80,6 +80,8 @@ The build is optimised for the machine it runs on. To make a bundle for other co
 
 ## Controls
 
+On Zynthian the controls are on three pages: **Sound** (Output, Voicing, Concert Room, Stereo Width), **Playing** (Sustain Depth, Touch, String Resonance, Key Evenness) and **Setup** (Quality, A4 Tuning).
+
 | Control | Range | What it does |
 |---|---|---|
 | Output | -36 to +12 dB | Volume, followed by a soft limiter |
