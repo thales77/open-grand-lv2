@@ -24,6 +24,20 @@ It is an independent port, not an official Open Grand release.
 
 ## Install on a Zynthian
 
+### From webconf
+
+Open Grand is in Zynthian's package list, so no commands are needed:
+
+1. Open `http://zynthian.local` in a browser and choose **Library → Packages**, then the **Plugins** tab.
+2. Find **Open Grand** and install it.
+3. Add an instrument chain and choose **Synth → Open Grand**. Packages go into the Synth section for now. If it is not listed, save your snapshot and restart Zynthian.
+
+If the package is missing from the page, your package list is older than 25 December 2026. Updating Zynthian refreshes it.
+
+### With one command
+
+This installer puts the piano in the Piano section and always gets the latest release.
+
 1. Save your snapshot, because Zynthian has to restart at the end.
 2. Open `http://zynthian.local` in a browser and go to the **Terminal** page.
 3. Paste this line and press Enter:
