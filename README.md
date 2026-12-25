@@ -30,7 +30,9 @@ Open Grand is in Zynthian's package list, so no commands are needed:
 
 1. Open `http://zynthian.local` in a browser and choose **Library → Packages**, then the **Plugins** tab.
 2. Find **Open Grand** and install it.
-3. Add an instrument chain and choose **Synth → Open Grand**. Packages go into the Synth section for now. If it is not listed, save your snapshot and restart Zynthian.
+3. Add an instrument chain and choose **Synth → Open Grand**. Packages go into the Synth section for now.
+
+**If it is not in the instrument list:** the stable version (2612.2) installs the plugin but does not add it to the list. In webconf, open **Software → Engines**, press **Scan for Engines**, then tick Open Grand to enable it. The command below does this for you.
 
 If the package is missing from the page, your package list is older than 25 December 2026. Updating Zynthian refreshes it.
 
