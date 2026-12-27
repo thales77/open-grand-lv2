@@ -1,0 +1,93 @@
+# Open Grand - build and test the LV2 bundle for arm64 (zynthian) and x86_64 on every change.
+#
+# - Each push / pull request: build on native runners, inside the Debian release of the zynthian OS (same glibc),
+#   run the engine and plugin tests and validate the bundle. The archives are kept as workflow artifacts.
+# - Push to the default branch: the archives are published in the rolling "latest" prerelease.
+# - Tag vX.Y.Z (must match the plugin version): they are published in a release with that name, which the zynthian
+#   package installs (see tools/package_pr.py).
+#
+# From the zynthian-lv2-plugin skill, adapted to this project's CMake build.
+
+name: build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    steps:
+      - name: Build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential cmake git ca-certificates lv2-dev \
+            python3 python3-lilv liblilv-dev
+      - uses: actions/checkout@v7
+      - name: The versions match (CMakeLists.txt, open_grand.ttl, tag)
+        run: |
+          v="$(sed -n 's/^project(.* VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          t="$(sed -n 's/.*lv2:minorVersion \([0-9]*\) ; lv2:microVersion \([0-9]*\).*/\1.\2/p' src/open_grand.ttl)"
+          test -n "$v" && test "${v#*.}" = "$t" || { echo "version $v in CMakeLists.txt, $t in open_grand.ttl"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "v$v" || { echo "tag $GITHUB_REF_NAME doesn't match the version v$v"; exit 1; }
+          fi
+      - name: Build, test and package
+        run: |
+          archive="$(./package.sh | tail -1)"
+          mkdir dist
+          cp "$(dirname "$archive")"/open-grand-*.tar.gz* dist/
+          tar -xzf "$archive" -C dist
+          test "$(tar -tzf "$archive" | cut -d/ -f1 | sort -u)" = open-grand.lv2
+      - name: Validate the bundle and the package script
+        run: |
+          git clone -q --depth 1 https://github.com/zynthian/zynthian-packages /tmp/zynthian-packages
+          python3 tools/bundle_check.py dist/open-grand.lv2 --package "package/Open Grand.sh" --packages-dir /tmp/zynthian-packages
+          rm -r dist/open-grand.lv2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: open-grand-lv2-${{ matrix.arch }}
+          path: dist/
+          retention-days: 30
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Publish
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes open-grand-* \
+              || gh release upload "$GITHUB_REF_NAME" --clobber open-grand-*
+          else
+            # Rolling prerelease with the last build of the default branch
+            gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+            gh release create latest --prerelease --target "$GITHUB_SHA" --title "Latest build" \
+              --notes "Last build of ${GITHUB_SHA::7} ($(date -u +%F)). Unpack into the LV2 path: tar -xzf <file> -C /zynthian/zynthian-plugins/lv2" \
+              open-grand-*
+          fi

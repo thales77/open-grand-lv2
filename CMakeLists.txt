@@ -30,8 +30,8 @@ add_library(open_grand MODULE src/open_grand.cpp)
 add_dependencies(open_grand lune)
 set_target_properties(open_grand PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden
     LIBRARY_OUTPUT_DIRECTORY ${BUNDLE})
-set(WIDGET ${CMAKE_CURRENT_SOURCE_DIR}/src/zynthian_widget_open_grand.py
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/zynthian_widget_open_grand.html)
+set(WIDGET ${CMAKE_CURRENT_SOURCE_DIR}/zyngui/zynthian_widget_open_grand.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/zyngui/zynthian_widget_open_grand.html)
 # Relink, and so copy the bundle files again, when only a description changes.
 set_property(TARGET open_grand PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/manifest.ttl
     ${CMAKE_CURRENT_SOURCE_DIR}/src/open_grand.ttl ${CMAKE_CURRENT_SOURCE_DIR}/src/presets.ttl ${CMAKE_CURRENT_SOURCE_DIR}/src/lune.bin ${WIDGET})

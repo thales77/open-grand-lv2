@@ -10,6 +10,7 @@ set -eo pipefail
 
 RELEASE=https://github.com/thales77/open-grand-lv2/releases/latest/download
 PACKAGE=open-grand-lv2-arm64.tar.gz
+CHECK=open-grand-check-arm64.tar.gz
 KEY="JV/Open Grand"
 URI=urn:open-grand-lv2:piano
 LV2=/zynthian/zynthian-plugins/lv2
@@ -51,6 +52,7 @@ install() {
     trap 'rm -rf "$work" "$LV2/.open-grand.new"' EXIT
     if [ -n "$1" ]; then
         cp "$1" "$work/$PACKAGE"
+        cp "$(dirname "$1")/$CHECK" "$work/" 2>/dev/null || true
     else
         echo "Downloading Open Grand..."
         curl -fsSL -o "$work/$PACKAGE" "$RELEASE/$PACKAGE" || fail "the download failed. Is the Zynthian online?"
@@ -59,6 +61,15 @@ install() {
     fi
     mkdir "$work/new"
     tar xzf "$work/$PACKAGE" -C "$work/new" --no-same-owner || fail "cannot unpack the download"
+    # The test program has its own archive. Releases up to 0.4.0 have it in the package.
+    if [ ! -f "$work/new/check" ]; then
+        if [ ! -f "$work/$CHECK" ]; then
+            curl -fsSL -o "$work/$CHECK" "$RELEASE/$CHECK" || fail "the download of the test program failed"
+            curl -fsSL -o "$work/$CHECK.sha256" "$RELEASE/$CHECK.sha256" || fail "the checksum download failed"
+            (cd "$work" && sha256sum --quiet -c "$CHECK.sha256") || fail "the download is damaged. Please try again"
+        fi
+        tar xzf "$work/$CHECK" -C "$work/new" --no-same-owner || fail "cannot unpack the test program"
+    fi
 
     echo "Checking that it plays on this machine..."
     echo "0 144 60 100" > "$work/note.txt"

@@ -19,9 +19,9 @@
     a pg:InputGroup ;
     lv2:symbol "playing" ; lv2:name "Playing" .
 
-<urn:open-grand-lv2:piano#setup>
+<urn:open-grand-lv2:piano#strings>
     a pg:InputGroup ;
-    lv2:symbol "setup" ; lv2:name "Setup" .
+    lv2:symbol "strings" ; lv2:name "Strings" .
 
 <urn:open-grand-lv2:piano>
     a lv2:InstrumentPlugin, lv2:Plugin ;
@@ -69,17 +69,17 @@
         lv2:scalePoint [ rdfs:label "Balanced" ; rdf:value 0.0 ] , [ rdfs:label "Gentle" ; rdf:value 1.0 ] , [ rdfs:label "Linear" ; rdf:value 2.0 ] , [ rdfs:label "Original" ; rdf:value 3.0 ]
     ] , [
         a lv2:InputPort, lv2:ControlPort ; lv2:index 9 ; lv2:symbol "quality" ; lv2:name "Quality" ;
-        pg:group <urn:open-grand-lv2:piano#setup> ;
+        pg:group <urn:open-grand-lv2:piano#strings> ;
         lv2:default 2.0 ; lv2:minimum 0.0 ; lv2:maximum 2.0 ;
         lv2:portProperty lv2:integer, lv2:enumeration ;
         lv2:scalePoint [ rdfs:label "Eco" ; rdf:value 0.0 ] , [ rdfs:label "Balanced" ; rdf:value 1.0 ] , [ rdfs:label "Full" ; rdf:value 2.0 ]
     ] , [
         a lv2:InputPort, lv2:ControlPort ; lv2:index 10 ; lv2:symbol "tuning" ; lv2:name "A4 Tuning" ;
-        pg:group <urn:open-grand-lv2:piano#setup> ;
+        pg:group <urn:open-grand-lv2:piano#strings> ;
         lv2:default 440.0 ; lv2:minimum 415.0 ; lv2:maximum 466.0 ; units:unit units:hz
     ] , [
         a lv2:InputPort, lv2:ControlPort ; lv2:index 11 ; lv2:symbol "resonance" ; lv2:name "String Resonance" ;
-        pg:group <urn:open-grand-lv2:piano#playing> ;
+        pg:group <urn:open-grand-lv2:piano#strings> ;
         lv2:default 100.0 ; lv2:minimum 0.0 ; lv2:maximum 200.0 ; units:unit units:pc
     ] , [
         a lv2:InputPort, lv2:ControlPort ; lv2:index 12 ; lv2:symbol "evenness" ; lv2:name "Key Evenness" ;
