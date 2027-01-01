@@ -1,0 +1,17 @@
+Open Grand LV2 - changes to the fitted piano data
+
+lune.bin in this bundle is a modified version of the file from Open Grand
+(https://github.com/o-zhu/open_grand). Its fitted parameters are adapted from
+The bitKlavier Grand, Princeton University, under the Creative Commons
+Attribution 4.0 International licence. NOTICE.txt has the full credits:
+https://bitklavier.com/the-bitklavier-grand/
+https://creativecommons.org/licenses/by/4.0/
+
+Changes made for Open Grand LV2: 30 of the 88 keys were adjusted to match the
+keys around them, in overtone balance, ringing time and the start of the note.
+They are C#3, D#3, E3, F#3, A3, C#4, D4, D#4, F5, F#5, G5, A#5, C#6, D#6 and
+F6 to G#7. Some were rebuilt from a neighbouring key. The other keys are as
+fitted. The script is tools/repair.py in
+https://github.com/thales77/open-grand-lv2
+
+No endorsement by the original authors is implied.

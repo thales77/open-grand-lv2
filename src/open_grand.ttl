@@ -29,7 +29,7 @@
     doap:license <http://opensource.org/licenses/MIT> ;
     doap:maintainer [ foaf:name "Open Grand contributors" ; foaf:homepage <https://github.com/o-zhu/open_grand> ] ;
     rdfs:comment "Physically modelled concert grand. LV2 port of the Lune Physical engine from Open Grand." ;
-    lv2:minorVersion 4 ; lv2:microVersion 0 ;
+    lv2:minorVersion 5 ; lv2:microVersion 0 ;
     lv2:requiredFeature urid:map ;
     lv2:optionalFeature lv2:hardRTCapable ;
     # Ports 13 to 39 are packed data for the Zynthian widget. See updateDisplay() in open_grand.cpp.
