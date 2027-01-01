@@ -66,7 +66,7 @@ Tested on a Raspberry Pi 5 (4 GB) with ZynthianOS on Debian 13, at 48 kHz with 1
 
 ### Build it yourself
 
-With SSH access and `rsync` on your computer, `./deploy.sh` copies this source to the Zynthian, builds and tests it there, and installs the result. `package.sh` makes the download that the installer uses.
+With SSH access and `rsync` on your computer, `./deploy.sh` copies this source to the Zynthian, builds and tests it there, and installs the result. `package.sh` makes the archives of a release, for the machine it runs on (arm64 or x86_64).
 
 ## Install on other Linux systems
 
@@ -83,15 +83,15 @@ The build is optimised for the machine it runs on. To make a bundle for other co
 
 ## The Zynthian screen
 
-![The Open Grand screen on Zynthian: strings above a keyboard, with three pedals and tabs for the control pages](docs/zynthian-screen.png)
+![The Open Grand screen on Zynthian: a grand piano from above, with its strings, keyboard, three pedals and tabs for the control pages](docs/zynthian-screen.png)
 
-Open the piano's controls to see it. Strings you strike turn gold and fade with the note, strings that ring along turn blue, and the keys and pedals follow your playing. Tap **Sound**, **Playing** or **Setup** to choose what the knobs change.
+Open the piano's controls to see it. It is a grand seen from above. Strings you strike turn gold and fade with the note, strings that ring along turn pale blue, and the keys and pedals follow your playing. Tap **Sound**, **Playing** or **Strings** to choose what the knobs change. With the processor option "Fullscreen widget" the knobs are hidden and the screen shows their values: drag one to change it, tap it twice for its default.
 
 This needs Zynthian's development version, currently the `tomita` branch. The stable version (2612.2) shows the normal control pages instead, and the piano sounds the same.
 
 ## Controls
 
-On Zynthian the controls are on three pages: **Sound** (Output, Voicing, Concert Room, Stereo Width), **Playing** (Sustain Depth, Touch, String Resonance, Key Evenness) and **Setup** (Quality, A4 Tuning).
+On Zynthian the controls are on three pages: **Sound** (Output, Voicing, Concert Room, Stereo Width), **Playing** (Sustain Depth, Touch, Key Evenness) and **Strings** (Quality, A4 Tuning, String Resonance).
 
 | Control | Range | What it does |
 |---|---|---|
@@ -143,7 +143,12 @@ With these extensions switched off, the engine's output matches upstream's refer
 
 | Path | Contents |
 |---|---|
-| `src/` | LV2 wrapper, NEON vector type, plugin description, presets and the Zynthian screen |
+| `src/` | LV2 wrapper, NEON vector type, plugin description and presets |
+| `zyngui/` | The Zynthian screen (`zyngui:widget`) and its help page |
+| `package/` | Entry of the [zynthian package catalog](https://github.com/zynthian/zynthian-packages) |
+| `SPEC.md` | Specification: ports, pages, screen and what is open |
+| `tools/bundle_check.py` | Validates the bundle and the package script (needs python3-lilv) |
+| `tools/package_pr.py` | Sends `package/` to the zynthian package catalog as a pull request |
 | `test/host.cpp` | Small LV2 host with tests, timing and a WAV demo |
 | `tools/gen.py` | Runs upstream's adapter, fixes its output for GCC and adds this port's extensions |
 | `tools/repair.py` | Repairs uneven keys: makes `src/lune.bin` from upstream's file (needs numpy) |
@@ -155,6 +160,14 @@ ctest --test-dir build -j2                       # engine parity and plugin test
 mkdir -p demo
 ./build/host build/open-grand.lv2 demo demo      # renders a WAV at each quality level
 ```
+
+### Releases and the Zynthian package
+
+GitHub Actions builds and tests every push for arm64 and x86_64, in the Debian release of ZynthianOS. The default branch is published as the `latest` prerelease and each `vX.Y.Z` tag as a release. To publish a version:
+
+1. Set it in `CMakeLists.txt`, and `lv2:minorVersion` and `lv2:microVersion` in `src/open_grand.ttl` (Y and Z). Commit and push.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`, and wait for the release.
+3. `tools/package_pr.py --dry-run` updates `package/` and shows what would change in the catalog. Without `--dry-run` it sends the pull request (needs the GitHub CLI, `gh`). Commit `package/` here too.
 
 ## Credits and licence
 
